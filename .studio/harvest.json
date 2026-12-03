@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "ownership": "studio",
+  "reuse": "allowed",
+  "restrictedPaths": ["public", "assets", "src/assets", "src/data", "src/sections", "src/components/Logo.tsx", "src/components/icons.tsx", "docs", "README.md", "ASSETS.md", "RESEARCH.md", "AUDIT.md", "DESIGN_NOTES.md", "index.html", "data", "content", "branding", "logos", "photos", "menus", "bookings", "customers", "uploads", "exports", "backups", "credentials", "private"]
+}

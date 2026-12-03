@@ -1,0 +1,52 @@
+# Studio harvest detector for an enrolled repository. Copy to .github/workflows/studio-harvest.yml and copy
+# studio/scripts/harvest-detect.mjs to .studio/harvest-detect.mjs (pinned copy, like the library tarball).
+# Credential-free: read-only token, no AI, report as job summary + artifact. Disable: repo variable STUDIO_HARVEST=off,
+# or "enabled": false in .studio/harvest.json, or delete this file.
+name: Studio harvest
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      since:
+        description: Full commit SHA to backfill from (exclusive)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: studio-harvest
+  cancel-in-progress: false
+jobs:
+  detect:
+    if: github.ref == 'refs/heads/main' && vars.STUDIO_HARVEST != 'off' && !startsWith(github.event.head_commit.message, 'harvest:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect reusable work in this push
+        env:
+          BEFORE: ${{ inputs.since || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if ! [[ "$BEFORE" =~ ^[a-f0-9]{40}$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$BEFORE" "$GITHUB_SHA"; then
+              echo 'Backfill requires a full commit SHA that is an ancestor of main.' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+          fi
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "Studio harvest: no previous commit for this push; nothing to compare (baseline)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node .studio/harvest-detect.mjs --repo-name "$GITHUB_REPOSITORY" --range "$BEFORE..$GITHUB_SHA" \
+            --branch "$GITHUB_REF_NAME" --out studio-harvest-report.json --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: studio-harvest-report
+          path: studio-harvest-report.json
+          if-no-files-found: ignore
+          retention-days: 30
